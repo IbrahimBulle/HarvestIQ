@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inventory Sales</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+
+<body class="app" data-require-auth="true">
+
+<aside class="sidebar">
+  <div class="brand">
+    <div class="brand-mark">HQ</div>
+    <div>
+      <h2>HarvestIQ</h2>
+      <span class="brand-subtitle">Food Waste OS</span>
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-title">Operations</div>
+    <a href="dashboard.html">
+      <i class="fa-solid fa-chart-line"></i> Dashboard
+    </a>
+    <a href="inventory.html">
+      <i class="fa-solid fa-box"></i> Inventory
+    </a>
+    <a href="sales.html" class="active">
+      <i class="fa-solid fa-cart-shopping"></i> Sales
+    </a>
+    <a href="alerts.html">
+      <i class="fa-solid fa-bell"></i> Alerts
+    </a>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-title">Intelligence</div>
+    <a href="waste-risk.html">
+      <i class="fa-solid fa-triangle-exclamation"></i> Waste Risk
+    </a>
+    <a href="dashboard.html#forecast">
+      <i class="fa-solid fa-brain"></i> Demand Forecast
+    </a>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-title">System</div>
+    <a href="login.html" data-logout>
+      <i class="fa-solid fa-right-from-bracket"></i> Sign out
+    </a>
+  </div>
+
+  <div class="sidebar-footer">
+    <div>Plan: <strong data-plan>Enterprise</strong></div>
+    <div>Region: East Africa</div>
+    <div>Version 2.4.1</div>
+  </div>
+</aside>
+
+<main class="main">
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="workspace">
+        <span class="muted">Workspace</span>
+        <strong data-org-name>Harbor Kitchens HQ</strong>
+        <span class="pill">Live</span>
+      </div>
+      <div class="topbar-search">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input type="text" placeholder="Search inventory, alerts, models">
+      </div>
+    </div>
+    <div class="topbar-right">
+      <button class="ghost-btn" data-run-automation><i class="fa-solid fa-bolt"></i> Run Automation</button>
+      <button class="ghost-btn icon-only" title="Notifications"><i class="fa-regular fa-bell"></i></button>
+      <button class="ghost-btn icon-only" data-theme-toggle title="Toggle theme"><i class="fa-regular fa-moon" data-theme-icon></i></button>
+      <div class="user-chip">
+        <div class="user-avatar" data-user-initials>HQ</div>
+        <div class="user-info">
+          <div class="user-name" data-user-name>Guest Operator</div>
+          <div class="user-role" data-user-role>Viewer</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="page-header">
+    <div>
+      <div class="page-kicker">Sales Command</div>
+      <h1 class="page-title">Sell Inventory Items</h1>
+      <p class="page-subtitle">Optimize sell-through decisions with real-time forecast coverage and expiry risk.</p>
+    </div>
+    <div class="page-actions">
+      <button class="ghost-btn" onclick="loadInventoryTable()"><i class="fa-solid fa-rotate"></i> Refresh Feed</button>
+      <a class="add-btn link-button" href="inventory.html"><i class="fa-solid fa-box"></i> Open Inventory</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="message" id="message"></div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Name</th>
+          <th>Category</th>
+          <th>Quantity</th>
+          <th>Expiry</th>
+          <th>Forecast</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="inventoryTableBody"></tbody>
+    </table>
+  </div>
+</main>
+
+<script src="app.js"></script>
+<script>
+const API_ORIGIN = window.AppConfig?.apiOrigin || "http://localhost:5000";
+
+const API_BASE = API_ORIGIN + "/inventory";
+const messageDiv = document.getElementById("message");
+const forecastMap = new Map();
+
+function parseDateOnly(dateValue){
+if(!dateValue) return null;
+const datePart = String(dateValue).split("T")[0];
+const parts = datePart.split("-");
+if(parts.length !== 3) return null;
+const year = Number(parts[0]);
+const month = Number(parts[1]);
+const day = Number(parts[2]);
+if(!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return null;
+return new Date(year, month - 1, day);
+}
+
+function isExpired(dateValue){
+const expiryDate = parseDateOnly(dateValue);
+if(!expiryDate) return false;
+const today = new Date();
+today.setHours(0,0,0,0);
+return expiryDate < today;
+}
+
+function showMessage(text,type="success"){
+messageDiv.textContent=text;
+messageDiv.className=`message ${type}`;
+messageDiv.style.display="block";
+setTimeout(()=>{messageDiv.style.display="none";},3000);
+}
+
+async function loadInventoryTable(){
+
+try{
+
+await loadForecastMap();
+
+const res = await fetch(API_BASE);
+const data = await res.json();
+
+const tbody=document.getElementById("inventoryTableBody");
+tbody.innerHTML="";
+
+data.forEach(item=>{
+
+const tr=document.createElement("tr");
+const expired = isExpired(item.expiry_date);
+
+tr.innerHTML=`
+<td>${item.id}</td>
+<td>${item.name}</td>
+<td>${item.category || '-'}</td>
+<td>${item.quantity}</td>
+<td>${item.expiry_date ? item.expiry_date.split('T')[0] : '-'}</td>
+<td>${forecastMap.has(item.name) ? forecastMap.get(item.name) : '-'}</td>
+<td>
+${expired ? '<span class="status-badge status-expired">Expired</span>' : `<button class="sell-btn" onclick="sellItem(${item.id}, '${item.name}', ${item.quantity})">Sell</button>`}
+</td>
+`;
+
+tbody.appendChild(tr);
+
+});
+
+}catch(err){
+
+console.error(err);
+showMessage("Failed to load inventory","error");
+
+}
+
+}
+
+async function loadForecastMap(){
+try{
+const res = await fetch(API_ORIGIN + "/forecast");
+const data = await res.json();
+forecastMap.clear();
+(Array.isArray(data) ? data : []).forEach(item => {
+forecastMap.set(item.name, item.predicted_quantity);
+});
+}catch(err){
+forecastMap.clear();
+}
+}
+
+async function sellItem(itemId,itemName,availableQty){
+
+const quantity=parseInt(prompt(`Enter quantity to sell for ${itemName} (Available: ${availableQty}):`));
+
+if(!quantity || quantity<=0) return;
+
+if(quantity>availableQty){
+return showMessage(`Only ${availableQty} items available`,"error");
+}
+
+try{
+
+const res = await fetch(`${API_BASE}/sell`,{
+method:"POST",
+headers:{ "Content-Type":"application/json" },
+body:JSON.stringify({ item_id:itemId, quantity })
+});
+
+const data = await res.json();
+
+if(data.error) return showMessage(data.error,"error");
+
+showMessage(data.message || `${quantity} ${itemName} sold successfully`);
+
+loadInventoryTable();
+
+}catch(err){
+
+console.error(err);
+showMessage("Failed to sell item","error");
+
+}
+
+}
+
+loadInventoryTable();
+</script>
+</body>
+</html>

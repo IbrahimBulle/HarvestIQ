@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Food Waste Dashboard</title>
+
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+
+<body class="app" data-require-auth="true">
+
+<aside class="sidebar">
+  <div class="brand">
+    <div class="brand-mark">HQ</div>
+    <div>
+      <h2>HarvestIQ</h2>
+      <span class="brand-subtitle">Food Waste OS</span>
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-title">Operations</div>
+    <a href="dashboard.html" class="active">
+      <i class="fa-solid fa-chart-line"></i> Dashboard
+    </a>
+    <a href="inventory.html">
+      <i class="fa-solid fa-box"></i> Inventory
+    </a>
+    <a href="sales.html">
+      <i class="fa-solid fa-cart-shopping"></i> Sales
+    </a>
+    <a href="alerts.html">
+      <i class="fa-solid fa-bell"></i> Alerts
+    </a>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-title">Intelligence</div>
+    <a href="waste-risk.html">
+      <i class="fa-solid fa-triangle-exclamation"></i> Waste Risk
+    </a>
+    <a href="#forecast">
+      <i class="fa-solid fa-brain"></i> Demand Forecast
+    </a>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-title">System</div>
+    <a href="login.html" data-logout>
+      <i class="fa-solid fa-right-from-bracket"></i> Sign out
+    </a>
+  </div>
+
+  <div class="sidebar-footer">
+    <div>Plan: <strong data-plan>Enterprise</strong></div>
+    <div>Region: East Africa</div>
+    <div>Version 2.4.1</div>
+  </div>
+</aside>
+
+<main class="main">
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="workspace">
+        <span class="muted">Workspace</span>
+        <strong data-org-name>Harbor Kitchens HQ</strong>
+        <span class="pill">Live</span>
+      </div>
+      <div class="topbar-search">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input type="text" placeholder="Search inventory, alerts, models">
+      </div>
+    </div>
+    <div class="topbar-right">
+      <button class="ghost-btn" data-run-automation><i class="fa-solid fa-bolt"></i> Run Automation</button>
+      <button class="ghost-btn icon-only" title="Notifications"><i class="fa-regular fa-bell"></i></button>
+      <button class="ghost-btn icon-only" data-theme-toggle title="Toggle theme"><i class="fa-regular fa-moon" data-theme-icon></i></button>
+      <div class="user-chip">
+        <div class="user-avatar" data-user-initials>HQ</div>
+        <div class="user-info">
+          <div class="user-name" data-user-name>Guest Operator</div>
+          <div class="user-role" data-user-role>Viewer</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="page-header">
+    <div>
+      <div class="page-kicker">Operations Command</div>
+      <h1 class="page-title">Food Waste Reduction Dashboard</h1>
+      <p class="page-subtitle">Live inventory health, spoilage risk, and savings impact across every active facility.</p>
+    </div>
+    <div class="page-actions">
+      <button class="ghost-btn" onclick="scanExpired()"><i class="fa-solid fa-rotate"></i> Run Expiry Scan</button>
+      <button class="add-btn" onclick="exportWaste()"><i class="fa-solid fa-download"></i> Export KPI</button>
+    </div>
+  </div>
+
+  <div class="metrics">
+    <div class="metric-card">
+      <h4>Inventory Items</h4>
+      <p id="inventoryCount">Loading...</p>
+    </div>
+
+    <div class="metric-card">
+      <h4>Expiring Soon</h4>
+      <p id="expiringCount">--</p>
+    </div>
+
+    <div class="metric-card">
+      <h4>Low Stock</h4>
+      <p id="lowStockCount">--</p>
+    </div>
+
+    <div class="metric-card">
+      <h4>Storage Temp</h4>
+      <p id="tempDisplay">-- °C</p>
+    </div>
+
+    <div class="metric-card">
+      <h4>Humidity</h4>
+      <p id="humDisplay">-- %</p>
+    </div>
+
+    <div class="metric-card">
+      <h4>Total Waste</h4>
+      <p id="wasteTotal">--</p>
+    </div>
+
+    <div class="metric-card">
+      <h4>Waste Cost (30d)</h4>
+      <p id="wasteCost">--</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="header">Priority Alerts</div>
+    <div class="split">
+      <div>
+        <div class="muted">Expiry next 3 days</div>
+        <ul class="list" id="expiryPreview"></ul>
+      </div>
+      <div>
+        <div class="muted">Recent temperature alerts</div>
+        <ul class="list" id="tempPreview"></ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="header">Quick Actions</div>
+    <div class="action-row">
+      <button class="add-btn" onclick="scanExpired()">Scan Expired</button>
+      <button class="reset-btn" onclick="exportWaste()">Export Waste CSV</button>
+      <a class="reset-btn link-button" href="inventory.html">Open Inventory</a>
+      <a class="reset-btn link-button" href="alerts.html">Open Alerts</a>
+    </div>
+    <div class="message" id="quickMessage"></div>
+  </div>
+
+  <div class="card">
+    <div class="header">AI Actions</div>
+    <div class="action-row">
+      <button class="add-btn" onclick="runForecast()">Run Demand Forecast</button>
+      <button class="reset-btn" onclick="runWasteRisk()">Run Spoilage Risk</button>
+    </div>
+    <div class="message" id="aiMessage"></div>
+  </div>
+
+  <div class="card">
+    <div class="header">Model Quality</div>
+    <div class="split">
+      <div class="metric-card">
+        <h4>Forecast MAE</h4>
+        <p id="modelMae">--</p>
+      </div>
+      <div class="metric-card">
+        <h4>Last Forecast Run</h4>
+        <p id="modelLastRun">--</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="header">Purchasing Recommendations</div>
+    <div class="toolbar">
+      <div class="toolbar-left muted">Based on latest demand forecast</div>
+      <div class="toolbar-right">
+        <button class="reset-btn" onclick="exportRecommendations()">Export CSV</button>
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th>Stock</th>
+          <th>Forecast</th>
+          <th>Recommend Order</th>
+          <th>Coverage</th>
+        </tr>
+      </thead>
+      <tbody id="recommendationsTable"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="header">Storage Compliance</div>
+    <div class="split">
+      <div>
+        <div class="muted">Overall compliance</div>
+        <div class="metric-card">
+          <h4>Last 200 readings</h4>
+          <p id="complianceOverall">--%</p>
+        </div>
+      </div>
+      <div>
+        <div class="muted">By location</div>
+        <ul class="list" id="complianceList"></ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Temperature & Humidity Monitoring</h3>
+    <canvas id="sensorChart"></canvas>
+  </div>
+
+  <div class="card">
+    <h3>Waste Analytics</h3>
+    <canvas id="wasteChart"></canvas>
+  </div>
+
+  <div class="card" id="forecast">
+    <div class="header">AI Demand Forecast</div>
+    <div class="chart-empty" id="forecastEmpty">No forecast data yet. Run Demand Forecast to generate predictions.</div>
+    <canvas id="forecastChart"></canvas>
+  </div>
+</main>
+
+<script src="app.js"></script>
+<script>
+const API_ORIGIN = window.AppConfig?.apiOrigin || "http://localhost:5000";
+
+let sensorChart;
+let forecastChart;
+let wasteChart;
+
+const aiMessage = document.getElementById("aiMessage");
+const quickMessage = document.getElementById("quickMessage");
+const expiryPreview = document.getElementById("expiryPreview");
+const tempPreview = document.getElementById("tempPreview");
+const recommendationsTable = document.getElementById("recommendationsTable");
+const complianceList = document.getElementById("complianceList");
+const forecastEmpty = document.getElementById("forecastEmpty");
+
+const LOW_STOCK_THRESHOLD = 5;
+let recommendationsData = [];
+let wasteData = [];
+
+function getChartTheme(){
+const styles = getComputedStyle(document.body);
+return {
+text: styles.getPropertyValue("--muted").trim() || "#64748b",
+grid: styles.getPropertyValue("--border").trim() || "#e2e8f0"
+};
+}
+
+function showQuickMessage(text, type = "success"){
+if(!quickMessage) return;
+quickMessage.textContent = text;
+quickMessage.className = `message ${type}`;
+quickMessage.style.display = "block";
+setTimeout(() => { quickMessage.style.display = "none"; }, 5000);
+}
+
+function showAiMessage(text, type = "success") {
+aiMessage.textContent = text;
+aiMessage.className = `message ${type}`;
+aiMessage.style.display = "block";
+setTimeout(() => {
+aiMessage.style.display = "none";
+}, 5000);
+}
+
+async function initSensorChart(){
+
+const res = await fetch(API_ORIGIN + "/sensors");
+const data = await res.json();
+
+const items = Array.isArray(data) ? data : [];
+const times = items.map(d => new Date(d.recorded_at).toLocaleTimeString()).reverse();
+const temps = items.map(d => d.temperature).reverse();
+const hums = items.map(d => d.humidity).reverse();
+
+document.getElementById("tempDisplay").innerText = temps.length ? (temps[temps.length-1] + " °C") : "-- °C";
+document.getElementById("humDisplay").innerText = hums.length ? (hums[hums.length-1] + " %") : "-- %";
+
+const ctx = document.getElementById("sensorChart");
+const { text, grid } = getChartTheme();
+
+sensorChart = new Chart(ctx,{
+type:'line',
+data:{
+labels:times,
+datasets:[
+{
+label:"Temperature (°C)",
+data:temps,
+borderColor:"#ef4444",
+backgroundColor:"rgba(239,68,68,0.2)",
+yAxisID:'y',
+fill:true,
+tension:0.3
+},
+{
+label:"Humidity (%)",
+data:hums,
+borderColor:"#3b82f6",
+backgroundColor:"rgba(59,130,246,0.2)",
+yAxisID:'y1',
+fill:true,
+tension:0.3
+}
+]
+},
+options:{
+responsive:true,
+interaction:{mode:'index',intersect:false},
+plugins:{legend:{labels:{color:text}}},
+scales:{
+x:{
+ticks:{color:text},
+grid:{color:grid}
+},
+y:{
+type:'linear',
+position:'left',
+title:{display:true,text:'Temperature', color:text},
+ticks:{color:text},
+grid:{color:grid}
+},
+y1:{
+type:'linear',
+position:'right',
+grid:{drawOnChartArea:false, color:grid},
+title:{display:true,text:'Humidity', color:text},
+ticks:{color:text}
+}
+}
+}
+});
+
+}
+
+const socket = io(API_ORIGIN);
+
+socket.on("sensorUpdate",(data)=>{
+
+if(!sensorChart) return;
+
+const time = new Date(data.recorded_at).toLocaleTimeString();
+
+if(sensorChart.data.labels.length >= 20){
+
+sensorChart.data.labels.shift();
+sensorChart.data.datasets[0].data.shift();
+sensorChart.data.datasets[1].data.shift();
+
+}
+
+sensorChart.data.labels.push(time);
+sensorChart.data.datasets[0].data.push(data.temperature);
+sensorChart.data.datasets[1].data.push(data.humidity);
+
+document.getElementById("tempDisplay").innerText = data.temperature + " °C";
+document.getElementById("humDisplay").innerText = data.humidity + " %";
+
+sensorChart.update();
+
+});
+
+
+async function loadInventory(){
+
+try{
+
+const res = await fetch(API_ORIGIN + "/inventory");
+const data = await res.json();
+
+const items = Array.isArray(data) ? data : [];
+document.getElementById("inventoryCount").innerText = items.length + " items";
+
+const lowStock = items.filter(item => Number(item.quantity) <= LOW_STOCK_THRESHOLD).length;
+document.getElementById("lowStockCount").innerText = lowStock;
+
+}catch(err){
+
+document.getElementById("inventoryCount").innerText = "Failed";
+document.getElementById("lowStockCount").innerText = "--";
+
+}
+
+}
+
+
+
+async function loadWaste(){
+
+const res = await fetch(API_ORIGIN + "/waste/analytics");
+const data = await res.json();
+const items = Array.isArray(data) ? data : [];
+
+const names = items.map(d=>d.name);
+const waste = items.map(d=>d.total_waste);
+const total = items.reduce((sum, item) => sum + Number(item.total_waste || 0), 0);
+wasteData = items;
+
+document.getElementById("wasteTotal").innerText = total;
+
+if(wasteChart){
+wasteChart.destroy();
+}
+
+const { text, grid } = getChartTheme();
+
+wasteChart = new Chart(document.getElementById("wasteChart"),{
+
+type:'bar',
+
+data:{
+labels:names,
+datasets:[{
+label:"Waste Quantity",
+data:waste,
+backgroundColor:"#10b981",
+borderRadius:6
+}]
+},
+
+options:{
+responsive:true,
+plugins:{legend:{display:false}},
+scales:{
+x:{ticks:{color:text}, grid:{color:grid}},
+y:{beginAtZero:true, ticks:{color:text}, grid:{color:grid}}
+}
+}
+
+});
+
+}
+
+async function loadForecast(){
+
+try{
+
+const res = await fetch(API_ORIGIN + "/forecast")
+const data = await res.json()
+const items = Array.isArray(data) ? data : [];
+
+if(!items.length){
+if(forecastChart){
+forecastChart.destroy();
+forecastChart = null;
+}
+if(forecastEmpty){
+forecastEmpty.textContent = "No forecast data yet. Run Demand Forecast to generate predictions.";
+forecastEmpty.style.display = "block";
+}
+return;
+}
+
+if(forecastEmpty){
+forecastEmpty.style.display = "none";
+}
+
+const labels = items.map(d => d.name)
+const values = items.map(d => d.predicted_quantity)
+
+if(forecastChart){
+forecastChart.destroy();
+}
+
+const { text, grid } = getChartTheme();
+
+forecastChart = new Chart(document.getElementById("forecastChart"),{
+
+type:'bar',
+
+data:{
+labels:labels,
+datasets:[{
+label:"Predicted Demand",
+data:values,
+backgroundColor:"#10b981",
+borderRadius:6
+}]
+},
+
+options:{
+responsive:true,
+plugins:{
+legend:{display:true, labels:{color:text}}
+},
+scales:{
+x:{ticks:{color:text}, grid:{color:grid}},
+y:{beginAtZero:true, ticks:{color:text}, grid:{color:grid}}
+}
+}
+
+})
+
+}catch(err){
+
+console.error("Forecast load failed",err)
+if(forecastEmpty){
+forecastEmpty.textContent = "Failed to load forecast. Try again.";
+forecastEmpty.style.display = "block";
+}
+
+}
+
+}
+
+window.refreshCharts = () => {
+initSensorChart();
+loadWaste();
+loadForecast();
+};
+
+loadForecast()
+loadInventory();
+initSensorChart();
+loadWaste();
+loadAlertsPreview();
+loadRecommendations();
+loadCompliance();
+loadModelStatus();
+loadWasteImpact();
+
+function renderList(container, items, emptyText){
+container.innerHTML = "";
+if(!items.length){
+const li = document.createElement("li");
+li.className = "list-item muted";
+li.textContent = emptyText;
+container.appendChild(li);
+return;
+}
+items.forEach(text => {
+const li = document.createElement("li");
+li.className = "list-item";
+li.textContent = text;
+container.appendChild(li);
+});
+}
+
+async function loadAlertsPreview(){
+try{
+const [expiryRes, tempRes] = await Promise.all([
+fetch(API_ORIGIN + "/alerts/expiry"),
+fetch(API_ORIGIN + "/alerts/temperature")
+]);
+const expiryData = await expiryRes.json();
+const tempData = await tempRes.json();
+
+document.getElementById("expiringCount").innerText = Array.isArray(expiryData) ? expiryData.length : 0;
+
+const expiryItems = (Array.isArray(expiryData) ? expiryData : [])
+  .slice(0, 5)
+  .map(item => `${item.name} - ${item.status}`);
+
+const tempItems = (Array.isArray(tempData) ? tempData : [])
+  .slice(0, 5)
+  .map(item => item.message);
+
+renderList(expiryPreview, expiryItems, "No expiry alerts");
+renderList(tempPreview, tempItems, "No temperature alerts");
+}catch(err){
+renderList(expiryPreview, [], "Failed to load expiry alerts");
+renderList(tempPreview, [], "Failed to load temperature alerts");
+document.getElementById("expiringCount").innerText = "--";
+}
+}
+
+async function runForecast(){
+try{
+showAiMessage("Running demand forecast...");
+const res = await fetch(API_ORIGIN + "/ai/forecast/run", { method: "POST" });
+const data = await res.json();
+if(!res.ok){
+return showAiMessage(data.error || data.details || "Forecast failed", "error");
+}
+if((data.output || "").toLowerCase().includes("no sales data")){
+showAiMessage("No sales data found. Add sales data to generate a forecast.", "error");
+loadForecast();
+return;
+}
+showAiMessage("Forecast updated.");
+loadForecast();
+loadRecommendations();
+loadModelStatus();
+}catch(err){
+showAiMessage("Forecast failed", "error");
+}
+}
+
+async function runWasteRisk(){
+try{
+showAiMessage("Running spoilage risk...");
+const res = await fetch(API_ORIGIN + "/ai/waste-risk/run", { method: "POST" });
+const data = await res.json();
+if(!res.ok){
+return showAiMessage(data.error || "Risk prediction failed", "error");
+}
+showAiMessage("Spoilage risk updated.");
+}catch(err){
+showAiMessage("Risk prediction failed", "error");
+}
+}
+
+async function scanExpired(){
+try{
+showQuickMessage("Scanning expired inventory...");
+const res = await fetch(API_ORIGIN + "/inventory/scan-expired", { method: "POST" });
+const data = await res.json();
+if(!res.ok){
+return showQuickMessage(data.error || "Scan failed", "error");
+}
+showQuickMessage(`Scan complete. ${data.inserted || 0} records added.`);
+loadWaste();
+loadAlertsPreview();
+}catch(err){
+showQuickMessage("Scan failed", "error");
+}
+}
+
+function exportCsv(filename, rows){
+if(!rows.length){
+return showQuickMessage("No data to export.", "error");
+}
+const csv = rows.map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(",")).join("\n");
+const blob = new Blob([csv], { type: "text/csv" });
+const url = URL.createObjectURL(blob);
+const link = document.createElement("a");
+link.href = url;
+link.download = filename;
+link.click();
+URL.revokeObjectURL(url);
+}
+
+function exportWaste(){
+const rows = [
+["Item", "Total Waste"],
+...wasteData.map(item => [item.name, item.total_waste])
+];
+exportCsv("waste-analytics.csv", rows);
+}
+
+function exportRecommendations(){
+const rows = [
+["Item", "Stock", "Forecast", "Recommended Order", "Coverage Ratio"],
+...recommendationsData.map(item => [
+item.name,
+item.stock_quantity,
+item.predicted_quantity,
+item.recommended_order,
+item.coverage_ratio ?? ""
+])
+];
+exportCsv("purchasing-recommendations.csv", rows);
+}
+
+async function loadRecommendations(){
+try{
+const res = await fetch(API_ORIGIN + "/recommendations");
+const data = await res.json();
+recommendationsData = Array.isArray(data) ? data : [];
+recommendationsTable.innerHTML = "";
+if(recommendationsData.length === 0){
+recommendationsTable.innerHTML = `<tr><td colspan="5" class="muted">No recommendations yet</td></tr>`;
+return;
+}
+recommendationsData.slice(0, 10).forEach(item => {
+recommendationsTable.innerHTML += `
+<tr>
+<td>${item.name}</td>
+<td>${item.stock_quantity}</td>
+<td>${item.predicted_quantity}</td>
+<td>${item.recommended_order}</td>
+<td>${item.coverage_ratio === null ? "N/A" : item.coverage_ratio}</td>
+</tr>
+`;
+});
+}catch(err){
+recommendationsTable.innerHTML = `<tr><td colspan="5" class="muted">Failed to load recommendations</td></tr>`;
+}
+}
+
+async function loadCompliance(){
+try{
+const res = await fetch(API_ORIGIN + "/sensors/compliance");
+const data = await res.json();
+const items = Array.isArray(data) ? data : [];
+complianceList.innerHTML = "";
+if(items.length === 0){
+complianceList.innerHTML = `<li class="list-item muted">No compliance data yet</li>`;
+document.getElementById("complianceOverall").innerText = "--%";
+return;
+}
+const overall = Math.round(items.reduce((sum, item) => sum + item.compliance_percent, 0) / items.length);
+document.getElementById("complianceOverall").innerText = `${overall}%`;
+items.forEach(item => {
+const li = document.createElement("li");
+li.className = "list-item";
+li.textContent = `${item.location}: ${item.compliance_percent}% (safe avg ${item.avg_safe_temperature}°C)`;
+complianceList.appendChild(li);
+});
+}catch(err){
+complianceList.innerHTML = `<li class="list-item muted">Failed to load compliance</li>`;
+document.getElementById("complianceOverall").innerText = "--%";
+}
+}
+
+async function loadModelStatus(){
+try{
+const res = await fetch(API_ORIGIN + "/ai/forecast/status");
+const data = await res.json();
+document.getElementById("modelMae").innerText = data.mae === null ? "N/A" : data.mae;
+document.getElementById("modelLastRun").innerText = data.last_run ? new Date(data.last_run).toLocaleString() : "N/A";
+}catch(err){
+document.getElementById("modelMae").innerText = "N/A";
+document.getElementById("modelLastRun").innerText = "N/A";
+}
+}
+
+async function loadWasteImpact(){
+try{
+const res = await fetch(API_ORIGIN + "/waste/impact");
+const data = await res.json();
+if(!data.supported){
+document.getElementById("wasteCost").innerText = "Add unit_cost";
+return;
+}
+document.getElementById("wasteCost").innerText = `$${data.cost_30_days}`;
+}catch(err){
+document.getElementById("wasteCost").innerText = "--";
+}
+}
+</script>
+</body>
+</html>

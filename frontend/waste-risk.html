@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Waste Risk Prediction</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+
+<body class="app" data-require-auth="true">
+
+<aside class="sidebar">
+  <div class="brand">
+    <div class="brand-mark">HQ</div>
+    <div>
+      <h2>HarvestIQ</h2>
+      <span class="brand-subtitle">Food Waste OS</span>
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-title">Operations</div>
+    <a href="dashboard.html">
+      <i class="fa-solid fa-chart-line"></i> Dashboard
+    </a>
+    <a href="inventory.html">
+      <i class="fa-solid fa-box"></i> Inventory
+    </a>
+    <a href="sales.html">
+      <i class="fa-solid fa-cart-shopping"></i> Sales
+    </a>
+    <a href="alerts.html">
+      <i class="fa-solid fa-bell"></i> Alerts
+    </a>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-title">Intelligence</div>
+    <a href="waste-risk.html" class="active">
+      <i class="fa-solid fa-triangle-exclamation"></i> Waste Risk
+    </a>
+    <a href="dashboard.html#forecast">
+      <i class="fa-solid fa-brain"></i> Demand Forecast
+    </a>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-title">System</div>
+    <a href="login.html" data-logout>
+      <i class="fa-solid fa-right-from-bracket"></i> Sign out
+    </a>
+  </div>
+
+  <div class="sidebar-footer">
+    <div>Plan: <strong data-plan>Enterprise</strong></div>
+    <div>Region: East Africa</div>
+    <div>Version 2.4.1</div>
+  </div>
+</aside>
+
+<main class="main">
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="workspace">
+        <span class="muted">Workspace</span>
+        <strong data-org-name>Harbor Kitchens HQ</strong>
+        <span class="pill">Live</span>
+      </div>
+      <div class="topbar-search">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input type="text" placeholder="Search inventory, alerts, models">
+      </div>
+    </div>
+    <div class="topbar-right">
+      <button class="ghost-btn" data-run-automation><i class="fa-solid fa-bolt"></i> Run Automation</button>
+      <button class="ghost-btn icon-only" title="Notifications"><i class="fa-regular fa-bell"></i></button>
+      <button class="ghost-btn icon-only" data-theme-toggle title="Toggle theme"><i class="fa-regular fa-moon" data-theme-icon></i></button>
+      <div class="user-chip">
+        <div class="user-avatar" data-user-initials>HQ</div>
+        <div class="user-info">
+          <div class="user-name" data-user-name>Guest Operator</div>
+          <div class="user-role" data-user-role>Viewer</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="page-header">
+    <div>
+      <div class="page-kicker">AI Studio</div>
+      <h1 class="page-title">AI Waste Risk Prediction</h1>
+      <p class="page-subtitle">Score spoilage risk by SKU, align ordering to forecasted demand, and reduce waste events.</p>
+    </div>
+    <div class="page-actions">
+      <button class="ghost-btn" onclick="loadRisk()"><i class="fa-solid fa-rotate"></i> Refresh Table</button>
+      <button class="add-btn" onclick="runWasteRisk()"><i class="fa-solid fa-wand-magic-sparkles"></i> Run Model</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="header">Model Actions</div>
+    <div class="action-row">
+      <button class="add-btn" onclick="runWasteRisk()">Run Spoilage Risk</button>
+      <button class="reset-btn" onclick="loadRisk()">Refresh Table</button>
+    </div>
+    <div class="message" id="riskMessage"></div>
+  </div>
+
+  <div class="card">
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <input type="text" id="riskSearch" placeholder="Search item name" oninput="applyRiskFilter()">
+      </div>
+      <div class="toolbar-right">
+        <select id="riskFilter" onchange="applyRiskFilter()">
+          <option value="all">All risk levels</option>
+          <option value="HIGH">High</option>
+          <option value="MEDIUM">Medium</option>
+          <option value="LOW">Low</option>
+        </select>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th>Stock</th>
+          <th>Predicted Demand</th>
+          <th>Risk Level</th>
+          <th>Risk Score</th>
+        </tr>
+      </thead>
+      <tbody id="riskTable"></tbody>
+    </table>
+  </div>
+</main>
+
+<script src="app.js"></script>
+<script>
+const API_ORIGIN = window.AppConfig?.apiOrigin || "http://localhost:5000";
+
+const riskMessage = document.getElementById("riskMessage");
+let riskData = [];
+
+function showRiskMessage(text, type = "success"){
+riskMessage.textContent = text;
+riskMessage.className = `message ${type}`;
+riskMessage.style.display = "block";
+setTimeout(()=>{ riskMessage.style.display = "none"; }, 5000);
+}
+
+async function loadRisk(){
+
+const res = await fetch(API_ORIGIN + "/waste-risk")
+const data = await res.json()
+
+riskData = Array.isArray(data) ? data : [];
+applyRiskFilter();
+
+}
+
+function renderRiskTable(data){
+let table = document.getElementById("riskTable")
+table.innerHTML=""
+
+data.forEach(item=>{
+
+let riskClass=""
+
+if(item.risk_level==="HIGH") riskClass="high"
+if(item.risk_level==="MEDIUM") riskClass="medium"
+if(item.risk_level==="LOW") riskClass="low"
+
+table.innerHTML+=`
+<tr>
+<td>${item.name}</td>
+<td>${item.stock_quantity}</td>
+<td>${item.predicted_demand}</td>
+
+<td>
+<span class="${riskClass}">
+${item.risk_level}
+</span>
+</td>
+
+<td>${item.risk_score.toFixed(2)}</td>
+
+</tr>
+`
+
+})
+
+}
+
+function applyRiskFilter(){
+const searchValue = document.getElementById("riskSearch").value.trim().toLowerCase();
+const filterValue = document.getElementById("riskFilter").value;
+
+const filtered = riskData.filter(item => {
+const name = String(item.name || "").toLowerCase();
+const matchesSearch = !searchValue || name.includes(searchValue);
+const matchesRisk = filterValue === "all" || item.risk_level === filterValue;
+return matchesSearch && matchesRisk;
+});
+
+renderRiskTable(filtered);
+}
+
+loadRisk()
+
+async function runWasteRisk(){
+try{
+showRiskMessage("Running spoilage risk...");
+const res = await fetch(API_ORIGIN + "/ai/waste-risk/run", { method: "POST" });
+const data = await res.json();
+if(!res.ok){
+return showRiskMessage(data.error || "Risk prediction failed", "error");
+}
+showRiskMessage("Spoilage risk updated.");
+loadRisk();
+}catch(err){
+showRiskMessage("Risk prediction failed", "error");
+}
+}
+</script>
+</body>
+</html>

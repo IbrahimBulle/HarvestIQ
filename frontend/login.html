@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HarvestIQ Login</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="auth-body">
+<div class="auth-shell">
+  <section class="auth-left">
+    <div class="brand auth-brand">
+      <div class="brand-mark">HQ</div>
+      <div>
+        <h1>HarvestIQ</h1>
+        <span class="brand-subtitle">Food Waste Operating System</span>
+      </div>
+    </div>
+
+    <div class="auth-hero">
+      <div class="page-kicker">Operations Command Center</div>
+      <h2>Keep every facility in sync.</h2>
+      <p class="page-subtitle">Inventory health, AI forecasting, and compliance signals live in one workspace. Sign in to continue.</p>
+    </div>
+
+    <div class="auth-metrics">
+      <div class="auth-metric">
+        <div class="auth-metric-value">42%</div>
+        <div class="muted">Average waste reduction</div>
+      </div>
+      <div class="auth-metric">
+        <div class="auth-metric-value">12m</div>
+        <div class="muted">Weekly alerts resolved</div>
+      </div>
+      <div class="auth-metric">
+        <div class="auth-metric-value">18</div>
+        <div class="muted">Live facilities</div>
+      </div>
+    </div>
+
+    <div class="auth-quote">
+      <p>"We turned spoilage into margin within two quarters. The command center made it visible."</p>
+      <div class="muted">Operations VP, Harbor Kitchens</div>
+    </div>
+  </section>
+
+  <section class="auth-right">
+    <div class="auth-card">
+      <div class="auth-card-header">
+        <div class="auth-card-title">
+          <h3>Sign in</h3>
+          <span class="pill" data-plan>Enterprise</span>
+        </div>
+        <button class="ghost-btn icon-only" data-theme-toggle title="Toggle theme">
+          <i class="fa-regular fa-moon" data-theme-icon></i>
+        </button>
+      </div>
+      <p class="muted">Use your work credentials to access the workspace.</p>
+
+      <form id="loginForm" class="auth-form">
+        <label class="auth-label" for="email">Work email</label>
+        <input id="email" type="email" placeholder="you@harvestiq.ai" required>
+
+        <label class="auth-label" for="password">Password</label>
+        <input id="password" type="password" placeholder="••••••••" required>
+
+        <div class="auth-row">
+          <label class="auth-check">
+            <input type="checkbox" id="rememberMe" checked>
+            Remember this device
+          </label>
+          <a class="auth-link" href="#">Forgot password?</a>
+        </div>
+
+        <button class="add-btn" type="submit">Sign in</button>
+        <div class="message" id="loginMessage"></div>
+      </form>
+
+      <div class="auth-footer">
+        <span class="muted">New to HarvestIQ?</span>
+        <a class="auth-link" href="signup.html">Create an account</a>
+      </div>
+    </div>
+
+    <div class="auth-foot">
+      <div>
+        <div class="muted">Workspace</div>
+        <strong data-org-name>Harbor Kitchens HQ</strong>
+      </div>
+      <div>
+        <div class="muted">Last login</div>
+        <strong data-last-login>--</strong>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="app.js"></script>
+<script>
+const loginForm = document.getElementById("loginForm");
+const loginMessage = document.getElementById("loginMessage");
+const emailInput = document.getElementById("email");
+const passwordInput = document.getElementById("password");
+const rememberMe = document.getElementById("rememberMe");
+
+const showMessage = (text, type = "error") => {
+  loginMessage.textContent = text;
+  loginMessage.className = `message ${type}`;
+  loginMessage.style.display = "block";
+};
+
+const nextParam = new URLSearchParams(window.location.search).get("next") || "dashboard.html";
+
+loginForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const email = emailInput.value.trim().toLowerCase();
+  const password = passwordInput.value.trim();
+
+  const user = window.AppUsers?.findUser(email);
+  if (!user) {
+    showMessage("No account found. Create one to continue.");
+    return;
+  }
+
+  if (user.password !== password) {
+    showMessage("Incorrect password. Try again.");
+    return;
+  }
+
+  const authPayload = {
+    name: user.name,
+    role: user.role,
+    email: user.email,
+    org: user.org || window.AppConfig?.workspaceName || "Harbor Kitchens HQ",
+    plan: user.plan || window.AppConfig?.plan || "Enterprise",
+    lastLogin: new Date().toISOString(),
+    remember: rememberMe.checked
+  };
+
+  window.AppAuth.setAuth(authPayload);
+  window.location.href = nextParam;
+});
+</script>
+</body>
+</html>

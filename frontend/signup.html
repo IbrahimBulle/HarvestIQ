@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HarvestIQ Signup</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="auth-body">
+<div class="auth-shell">
+  <section class="auth-left">
+    <div class="brand auth-brand">
+      <div class="brand-mark">HQ</div>
+      <div>
+        <h1>HarvestIQ</h1>
+        <span class="brand-subtitle">Food Waste Operating System</span>
+      </div>
+    </div>
+
+    <div class="auth-hero">
+      <div class="page-kicker">Launch Your Workspace</div>
+      <h2>Build a smarter supply chain.</h2>
+      <p class="page-subtitle">Create your account to connect inventory, AI forecasting, and compliance operations in minutes.</p>
+    </div>
+
+    <div class="auth-metrics">
+      <div class="auth-metric">
+        <div class="auth-metric-value">24/7</div>
+        <div class="muted">Real-time alerting</div>
+      </div>
+      <div class="auth-metric">
+        <div class="auth-metric-value">98%</div>
+        <div class="muted">Forecast coverage</div>
+      </div>
+      <div class="auth-metric">
+        <div class="auth-metric-value">5x</div>
+        <div class="muted">Faster compliance</div>
+      </div>
+    </div>
+
+    <div class="auth-quote">
+      <p>"Setup took less than a day. Our teams could finally see expiry risk across all locations."</p>
+      <div class="muted">Supply Chain Lead, Metro Foods</div>
+    </div>
+  </section>
+
+  <section class="auth-right">
+    <div class="auth-card">
+      <div class="auth-card-header">
+        <div class="auth-card-title">
+          <h3>Create account</h3>
+          <span class="pill" data-plan>Enterprise</span>
+        </div>
+        <button class="ghost-btn icon-only" data-theme-toggle title="Toggle theme">
+          <i class="fa-regular fa-moon" data-theme-icon></i>
+        </button>
+      </div>
+      <p class="muted">Fill in your details to access the HarvestIQ workspace.</p>
+
+      <form id="signupForm" class="auth-form">
+        <label class="auth-label" for="fullName">Full name</label>
+        <input id="fullName" type="text" placeholder="Amina Okoye" required>
+
+        <label class="auth-label" for="orgName">Workspace name</label>
+        <input id="orgName" type="text" placeholder="Harbor Kitchens HQ" required>
+
+        <label class="auth-label" for="role">Role</label>
+        <select id="role" required>
+          <option value="Operations Manager">Operations Manager</option>
+          <option value="Inventory Lead">Inventory Lead</option>
+          <option value="Data Analyst">Data Analyst</option>
+          <option value="Executive">Executive</option>
+        </select>
+
+        <label class="auth-label" for="email">Work email</label>
+        <input id="email" type="email" placeholder="you@harvestiq.ai" required>
+
+        <label class="auth-label" for="password">Password</label>
+        <input id="password" type="password" placeholder="Create a password" required>
+
+        <label class="auth-label" for="confirmPassword">Confirm password</label>
+        <input id="confirmPassword" type="password" placeholder="Repeat password" required>
+
+        <div class="auth-row">
+          <label class="auth-check">
+            <input type="checkbox" id="terms" required>
+            I agree to the terms of service
+          </label>
+        </div>
+
+        <button class="add-btn" type="submit">Create account</button>
+        <div class="message" id="signupMessage"></div>
+      </form>
+
+      <div class="auth-footer">
+        <span class="muted">Already have an account?</span>
+        <a class="auth-link" href="login.html">Sign in</a>
+      </div>
+    </div>
+
+    <div class="auth-foot">
+      <div>
+        <div class="muted">Workspace</div>
+        <strong data-org-name>Harbor Kitchens HQ</strong>
+      </div>
+      <div>
+        <div class="muted">Last login</div>
+        <strong data-last-login>--</strong>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="app.js"></script>
+<script>
+const signupForm = document.getElementById("signupForm");
+const signupMessage = document.getElementById("signupMessage");
+const nameInput = document.getElementById("fullName");
+const orgInput = document.getElementById("orgName");
+const roleInput = document.getElementById("role");
+const emailInput = document.getElementById("email");
+const passwordInput = document.getElementById("password");
+const confirmInput = document.getElementById("confirmPassword");
+
+const showMessage = (text, type = "error") => {
+  signupMessage.textContent = text;
+  signupMessage.className = `message ${type}`;
+  signupMessage.style.display = "block";
+};
+
+signupForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+
+  const name = nameInput.value.trim();
+  const org = orgInput.value.trim();
+  const role = roleInput.value;
+  const email = emailInput.value.trim().toLowerCase();
+  const password = passwordInput.value.trim();
+  const confirm = confirmInput.value.trim();
+
+  if (!name || !org || !email) {
+    showMessage("Please complete all required fields.");
+    return;
+  }
+
+  if (password.length < 6) {
+    showMessage("Password must be at least 6 characters.");
+    return;
+  }
+
+  if (password !== confirm) {
+    showMessage("Passwords do not match.");
+    return;
+  }
+
+  const result = window.AppUsers.registerUser({
+    name,
+    role,
+    email,
+    password,
+    org,
+    plan: window.AppConfig?.plan || "Enterprise"
+  });
+
+  if (!result.ok) {
+    showMessage(result.message);
+    return;
+  }
+
+  const authPayload = {
+    name: result.user.name,
+    role: result.user.role,
+    email: result.user.email,
+    org: result.user.org,
+    plan: result.user.plan,
+    lastLogin: new Date().toISOString(),
+    remember: true
+  };
+
+  window.AppAuth.setAuth(authPayload);
+  window.location.href = "dashboard.html";
+});
+</script>
+</body>
+</html>

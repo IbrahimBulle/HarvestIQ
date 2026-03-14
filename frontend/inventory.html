@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inventory Management</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+</head>
+
+<body class="app" data-require-auth="true">
+
+<aside class="sidebar">
+  <div class="brand">
+    <div class="brand-mark">HQ</div>
+    <div>
+      <h2>HarvestIQ</h2>
+      <span class="brand-subtitle">Food Waste OS</span>
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-title">Operations</div>
+    <a href="dashboard.html">
+      <i class="fa-solid fa-chart-line"></i> Dashboard
+    </a>
+    <a href="inventory.html" class="active">
+      <i class="fa-solid fa-box"></i> Inventory
+    </a>
+    <a href="sales.html">
+      <i class="fa-solid fa-cart-shopping"></i> Sales
+    </a>
+    <a href="alerts.html">
+      <i class="fa-solid fa-bell"></i> Alerts
+    </a>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-title">Intelligence</div>
+    <a href="waste-risk.html">
+      <i class="fa-solid fa-triangle-exclamation"></i> Waste Risk
+    </a>
+    <a href="dashboard.html#forecast">
+      <i class="fa-solid fa-brain"></i> Demand Forecast
+    </a>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-title">System</div>
+    <a href="login.html" data-logout>
+      <i class="fa-solid fa-right-from-bracket"></i> Sign out
+    </a>
+  </div>
+
+  <div class="sidebar-footer">
+    <div>Plan: <strong data-plan>Enterprise</strong></div>
+    <div>Region: East Africa</div>
+    <div>Version 2.4.1</div>
+  </div>
+</aside>
+
+<main class="main">
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="workspace">
+        <span class="muted">Workspace</span>
+        <strong data-org-name>Harbor Kitchens HQ</strong>
+        <span class="pill">Live</span>
+      </div>
+      <div class="topbar-search">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input type="text" placeholder="Search inventory, alerts, models">
+      </div>
+    </div>
+    <div class="topbar-right">
+      <button class="ghost-btn" data-run-automation><i class="fa-solid fa-bolt"></i> Run Automation</button>
+      <button class="ghost-btn icon-only" title="Notifications"><i class="fa-regular fa-bell"></i></button>
+      <button class="ghost-btn icon-only" data-theme-toggle title="Toggle theme"><i class="fa-regular fa-moon" data-theme-icon></i></button>
+      <div class="user-chip">
+        <div class="user-avatar" data-user-initials>HQ</div>
+        <div class="user-info">
+          <div class="user-name" data-user-name>Guest Operator</div>
+          <div class="user-role" data-user-role>Viewer</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="page-header">
+    <div>
+      <div class="page-kicker">Supply Operations</div>
+      <h1 class="page-title">Inventory Management</h1>
+      <p class="page-subtitle">Monitor stock health, expiry windows, and storage compliance across active facilities.</p>
+    </div>
+    <div class="page-actions">
+      <button class="ghost-btn" onclick="exportInventory()"><i class="fa-solid fa-file-export"></i> Export Snapshot</button>
+      <button class="add-btn" onclick="scanExpired()"><i class="fa-solid fa-rotate"></i> Scan Expired</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="message" id="message"></div>
+
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <button class="add-btn" onclick="scanExpired()">Scan Expired</button>
+        <button class="reset-btn" onclick="loadInventoryTable()">Refresh</button>
+        <button class="reset-btn" onclick="exportInventory()">Export CSV</button>
+      </div>
+      <div class="toolbar-right">
+        <input type="text" id="inventorySearch" placeholder="Search name, category, location" oninput="applyFilters()">
+        <select id="inventoryFilter" onchange="applyFilters()">
+          <option value="all">All items</option>
+          <option value="expiring">Expiring soon</option>
+          <option value="expired">Expired</option>
+          <option value="low">Low stock</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <input type="hidden" id="itemId">
+      <input type="text" id="itemName" placeholder="Item Name">
+      <input type="text" id="itemCategory" placeholder="Category">
+      <input type="text" id="itemLocation" placeholder="Storage Location">
+      <input type="number" id="itemQuantity" placeholder="Quantity">
+      <input type="date" id="itemExpiry">
+      <input type="number" id="safeTemp" placeholder="Safe Temp (°C)">
+      <button class="add-btn" onclick="addOrUpdateInventory()">Add / Update</button>
+      <button class="reset-btn" onclick="resetForm()">Reset</button>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Name</th>
+          <th>Category</th>
+          <th>Location</th>
+          <th>Quantity</th>
+          <th>Expiry</th>
+          <th>Safe Temp</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="inventoryTableBody"></tbody>
+    </table>
+  </div>
+</main>
+
+<script src="app.js"></script>
+<script>
+const API_ORIGIN = window.AppConfig?.apiOrigin || "http://localhost:5000";
+
+const API_BASE = API_ORIGIN + "/inventory";
+const messageDiv = document.getElementById("message");
+const LOW_STOCK_THRESHOLD = 5;
+const EXPIRY_WINDOW_DAYS = 3;
+let inventoryData = [];
+
+const socket = io(API_ORIGIN);
+
+socket.on("alert",data=>{
+showMessage(data.message,"error");
+});
+
+function showMessage(text,type="success"){
+
+messageDiv.textContent=text;
+messageDiv.className=`message ${type}`;
+messageDiv.style.display="block";
+
+setTimeout(()=>{
+messageDiv.style.display="none";
+},5000);
+
+}
+
+async function loadInventoryTable(){
+
+try{
+
+const res = await fetch(API_BASE);
+const data = await res.json();
+inventoryData = Array.isArray(data) ? data : [];
+
+applyFilters();
+
+}catch(err){
+
+console.error(err);
+showMessage("Failed to load inventory","error");
+
+}
+
+}
+
+function parseDateOnly(dateValue){
+if(!dateValue) return null;
+const datePart = String(dateValue).split("T")[0];
+const parts = datePart.split("-");
+if(parts.length !== 3) return null;
+const year = Number(parts[0]);
+const month = Number(parts[1]);
+const day = Number(parts[2]);
+if(!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return null;
+return new Date(year, month - 1, day);
+}
+
+function getExpiryStatus(dateValue){
+const expiryDate = parseDateOnly(dateValue);
+if(!expiryDate) return null;
+const today = new Date();
+today.setHours(0,0,0,0);
+const diffMs = expiryDate.getTime() - today.getTime();
+const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+if(diffDays < 0) return "expired";
+if(diffDays <= EXPIRY_WINDOW_DAYS) return "expiring";
+return null;
+}
+
+function renderInventoryTable(data){
+
+const tbody=document.getElementById("inventoryTableBody");
+tbody.innerHTML="";
+
+data.forEach(item=>{
+
+const tr=document.createElement("tr");
+const expiryStatus = getExpiryStatus(item.expiry_date);
+const statusTags = [];
+
+if(expiryStatus === "expired"){
+statusTags.push('<span class="status-badge status-expired">Expired</span>');
+tr.classList.add("row-expired");
+}else if(expiryStatus === "expiring"){
+statusTags.push('<span class="status-badge status-expiring">Expiring</span>');
+tr.classList.add("row-expiring");
+}
+
+if(Number(item.quantity) <= LOW_STOCK_THRESHOLD){
+statusTags.push('<span class="status-badge status-low">Low stock</span>');
+}
+
+tr.innerHTML=`
+<td>${item.id}</td>
+<td>${item.name}</td>
+<td>${item.category || '-'}</td>
+<td>${item.storage_location || '-'}</td>
+<td>${item.quantity}</td>
+<td>${item.expiry_date ? item.expiry_date.split('T')[0] : '-'}</td>
+<td>${item.safe_temperature || '-'}</td>
+<td>${statusTags.length ? statusTags.join(" ") : '-'}</td>
+<td>
+<button class="action-btn edit-btn" onclick="editInventory(${item.id})">Edit</button>
+${expiryStatus === "expired" ? `<button class="action-btn delete-btn" onclick="deleteInventory(${item.id})">Delete</button>` : `<span class="muted">Not expired</span>`}
+</td>
+`;
+
+tbody.appendChild(tr);
+
+});
+
+}
+
+function applyFilters(){
+const searchValue = document.getElementById("inventorySearch").value.trim().toLowerCase();
+const filterValue = document.getElementById("inventoryFilter").value;
+
+const filtered = inventoryData.filter(item => {
+const name = String(item.name || "").toLowerCase();
+const category = String(item.category || "").toLowerCase();
+const location = String(item.storage_location || "").toLowerCase();
+const matchesSearch = !searchValue || name.includes(searchValue) || category.includes(searchValue) || location.includes(searchValue);
+
+if(!matchesSearch) return false;
+
+if(filterValue === "expiring") return getExpiryStatus(item.expiry_date) === "expiring";
+if(filterValue === "expired") return getExpiryStatus(item.expiry_date) === "expired";
+if(filterValue === "low") return Number(item.quantity) <= LOW_STOCK_THRESHOLD;
+return true;
+});
+
+renderInventoryTable(filtered);
+}
+
+function resetForm(){
+
+document.getElementById("itemId").value="";
+document.getElementById("itemName").value="";
+document.getElementById("itemCategory").value="";
+document.getElementById("itemLocation").value="";
+document.getElementById("itemQuantity").value="";
+document.getElementById("itemExpiry").value="";
+document.getElementById("safeTemp").value="";
+
+}
+
+async function addOrUpdateInventory(){
+
+const id=document.getElementById("itemId").value;
+const name=document.getElementById("itemName").value.trim();
+const category=document.getElementById("itemCategory").value.trim();
+const storage_location=document.getElementById("itemLocation").value.trim();
+const quantity=document.getElementById("itemQuantity").value;
+const expiry_date=document.getElementById("itemExpiry").value;
+const safe_temperature=document.getElementById("safeTemp").value;
+
+if(!name || !category || !quantity || !expiry_date)
+return showMessage("Name, Category, Quantity, and Expiry Date required","error");
+
+let url=`${API_BASE}/add`;
+let method="POST";
+
+if(id){
+url=`${API_BASE}/update/${id}`;
+method="PUT";
+}
+
+try{
+
+const res=await fetch(url,{
+method,
+headers:{ "Content-Type":"application/json"},
+body:JSON.stringify({ name,category,quantity,expiry_date,safe_temperature,storage_location })
+});
+
+const data=await res.json();
+
+showMessage(data.message || "Success");
+
+resetForm();
+loadInventoryTable();
+
+}catch(err){
+
+console.error(err);
+showMessage("Failed to add/update item","error");
+
+}
+
+}
+
+async function editInventory(id){
+
+const item=inventoryData.find(i=>i.id===id);
+
+if(!item) return showMessage("Item not found","error");
+
+document.getElementById("itemId").value=item.id;
+document.getElementById("itemName").value=item.name;
+document.getElementById("itemCategory").value=item.category || '';
+document.getElementById("itemLocation").value=item.storage_location || '';
+document.getElementById("itemQuantity").value=item.quantity;
+document.getElementById("itemExpiry").value=item.expiry_date ? item.expiry_date.split('T')[0] : '';
+document.getElementById("safeTemp").value=item.safe_temperature || '';
+
+}
+
+async function deleteInventory(id){
+
+const item = inventoryData.find(i => i.id === id);
+if(!item) return showMessage("Item not found","error");
+if(getExpiryStatus(item.expiry_date) !== "expired"){
+return showMessage("Item has not expired yet","error");
+}
+
+if(!confirm("Delete this item?")) return;
+
+try{
+
+const res=await fetch(`${API_BASE}/delete/${id}`,{method:"DELETE"});
+const data=await res.json();
+
+showMessage(data.message || "Item deleted");
+
+loadInventoryTable();
+
+}catch(err){
+
+console.error(err);
+showMessage("Failed to delete item","error");
+
+}
+
+}
+
+async function scanExpired(){
+try{
+const res=await fetch(`${API_BASE}/scan-expired`, { method: "POST" });
+const data=await res.json();
+if(!res.ok){
+return showMessage(data.error || "Scan failed","error");
+}
+showMessage(`Expired scan complete. ${data.inserted || 0} records added.`);
+loadInventoryTable();
+}catch(err){
+console.error(err);
+showMessage("Scan failed","error");
+}
+}
+
+function exportCsv(filename, rows){
+if(!rows.length){
+return showMessage("No data to export","error");
+}
+const csv = rows.map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(",")).join("\n");
+const blob = new Blob([csv], { type: "text/csv" });
+const url = URL.createObjectURL(blob);
+const link = document.createElement("a");
+link.href = url;
+link.download = filename;
+link.click();
+URL.revokeObjectURL(url);
+}
+
+function exportInventory(){
+const rows = [
+["ID", "Name", "Category", "Location", "Quantity", "Expiry Date", "Safe Temp"],
+...inventoryData.map(item => [
+item.id,
+item.name,
+item.category || "",
+item.storage_location || "",
+item.quantity,
+item.expiry_date ? item.expiry_date.split("T")[0] : "",
+item.safe_temperature || ""
+])
+];
+exportCsv("inventory.csv", rows);
+}
+
+loadInventoryTable();
+</script>
+</body>
+</html>
